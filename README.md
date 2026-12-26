@@ -89,9 +89,9 @@ See [`docs/SMS_AND_EVENTS.md`](docs/SMS_AND_EVENTS.md) for tunnels, provider con
 
 ## Deployment
 
-The entire app deploys as one container plus one persistent volume for SQLite. A [`Dockerfile`](Dockerfile) and [`railway.json`](railway.json) are included.
+For Railway, the app deploys as one container plus one persistent volume for SQLite. A [`Dockerfile`](Dockerfile) and [`railway.json`](railway.json) are included.
 
-SQLite forces three rules: exactly one replica, a real persistent volume, and no scale-to-zero. That makes serverless platforms unsuitable — notably Cloudflare Containers, whose disk is ephemeral and would silently discard your database on every restart. [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) covers Railway, any Docker host, Cloudflare Tunnel for a stable public URL, and why the other options fail.
+The [Node deployment](docs/DEPLOYMENT.md) requires one running replica with a persistent volume. The [Cloudflare Worker adapter](docs/CLOUDFLARE.md) uses a single SQLite-backed Durable Object, alarms and private R2 storage. Its default deployment is an isolated, password-protected preview with sample data.
 
 ## macOS app
 

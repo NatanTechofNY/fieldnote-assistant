@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readAgentFile as readFile } from "./agent-files.ts";
 import { resolve } from "node:path";
 
 type OpenAIFunctionTool = {

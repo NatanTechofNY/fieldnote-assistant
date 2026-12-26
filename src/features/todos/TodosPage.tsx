@@ -137,7 +137,7 @@ export function TodosPage() {
   }
   if (isLoading) return <Loading />;
   if (error) return <ErrorState error={error} />;
-  return <TaskOpenModeContext.Provider value={openMode}><div className="page">
+  return <TaskOpenModeContext.Provider value={openMode}><div className="page tasks-page">
     <PageHead eyebrow="Plan · move · finish" title="The board." description="Work stays visible. Change a task's state from the row, drag a card on the board, or ask the agent to do it for you." />
     {/* The page's own controls sit on the toolbar: the top right corner
         belongs to the launcher now. Search narrows whatever view is open. */}

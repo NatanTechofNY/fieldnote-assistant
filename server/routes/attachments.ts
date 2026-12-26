@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { existsSync } from "node:fs";
-import { attachmentJson, attachmentPath, deleteAttachment, getAttachment } from "../attachments.ts";
+import { attachmentJson, readAttachment, deleteAttachment, getAttachment } from "../attachments.ts";
 import { USER_ID } from "../db.ts";
 import { failure, success } from "../http.ts";
 import { iso } from "../schemas.ts";
@@ -49,10 +48,10 @@ export function registerAttachmentRoutes({ app, db, search }: RouteContext): voi
     });
   });
 
-  app.get("/api/attachments/:id/file", (req, res) => {
+  app.get("/api/attachments/:id/file", async (req, res) => {
     const row = getAttachment(db, req.params.id);
-    const path = row ? attachmentPath(db, row) : undefined;
-    if (!row || !path || !existsSync(path)) return failure(res, 404, "Attachment not found");
+    const bytes = row ? await readAttachment(db, row) : undefined;
+    if (!row || !bytes || bytes.length !== row.byte_size) return failure(res, 404, "Attachment not found");
     // Stored bytes are served as the type they were verified as, never sniffed
     // into something a browser would run.
     res.setHeader("Content-Type", row.content_type);
@@ -62,7 +61,7 @@ export function registerAttachmentRoutes({ app, db, search }: RouteContext): voi
     // that was deleted is gone from the browser's cache the next time it asks.
     res.setHeader("Cache-Control", "private, no-cache");
     res.setHeader("Content-Disposition", "inline");
-    return res.sendFile(path, { dotfiles: "allow" });
+    return res.send(bytes);
   });
 
   app.delete("/api/attachments/:id", (req, res) => {

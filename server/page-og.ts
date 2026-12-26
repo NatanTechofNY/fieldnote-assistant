@@ -78,11 +78,12 @@ export function pageOgImage(): Buffer {
   header.writeUInt32BE(HEIGHT, 4);
   header[8] = 8;
   header[9] = 2;
-  cached = Buffer.concat([
+  const image = Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", header),
     chunk("IDAT", deflateSync(raw, { level: 9 })),
     chunk("IEND", Buffer.alloc(0)),
   ]);
-  return cached;
+  cached = image;
+  return image;
 }

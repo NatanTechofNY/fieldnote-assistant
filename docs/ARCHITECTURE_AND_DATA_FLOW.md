@@ -27,7 +27,7 @@ A search hit can be stale, and it is a projection rather than the full record. S
 
 ## The single process
 
-Everything runs in one Node process ([`server/index.ts`](../server/index.ts)):
+On Railway and Docker, everything runs in one Node process ([`server/index.ts`](../server/index.ts)). The [Cloudflare adapter](CLOUDFLARE.md) puts the same Express routes and background jobs in one Durable Object. Its SQL transactions are synchronous. Picture bytes remain in SQL until the private R2 copy is confirmed. A Durable Object alarm wakes the worker between requests.
 
 | Piece | Where |
 |---|---|

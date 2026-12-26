@@ -236,7 +236,7 @@ async function describeOne(url: string, fetcher: typeof fetch, stored: PictureBy
 export async function describeMediaDetailed(
   urls: string[],
   fetcher: typeof fetch = fetch,
-  stored?: (url: string) => PictureBytes | undefined,
+  stored?: (url: string) => PictureBytes | undefined | Promise<PictureBytes | undefined>,
   budget: AbortSignal = AbortSignal.timeout(PICTURE_BUDGET_MS),
 ): Promise<SeenPicture[]> {
   if (!urls.length) return [];
@@ -249,7 +249,7 @@ export async function describeMediaDetailed(
       continue;
     }
     try {
-      seen.push(await describeOne(url, fetcher, stored?.(url), budget));
+      seen.push(await describeOne(url, fetcher, await stored?.(url), budget));
     } catch (error) {
       console.warn("Describing an attachment failed:", error instanceof Error ? error.message : error);
       seen.push(unseen("[Picture attached — it could not be viewed]"));

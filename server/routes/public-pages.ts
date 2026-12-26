@@ -1,7 +1,6 @@
 import type { Request, Response } from "express";
-import { existsSync } from "node:fs";
 import { authEnabled, throttleKey } from "../auth.ts";
-import { attachmentPath, getAttachment } from "../attachments.ts";
+import { readAttachment, getAttachment } from "../attachments.ts";
 import { claimChecklistItem, toggleChecklistItem } from "../page-live.ts";
 import { pageCalendar } from "../page-ics.ts";
 import { pageOgImage } from "../page-og.ts";
@@ -169,7 +168,7 @@ export function registerPublicPageRoutes({ app, db, search }: RouteContext): voi
   });
 
   // A saved picture a page shows. The page decides who may see it: the same gate as the page, the picture named by one of its blocks, and from its own chat.
-  app.get("/p/:slug/pictures/:attachmentId", (req, res) => {
+  app.get("/p/:slug/pictures/:attachmentId", async (req, res) => {
     const page = open(req, res);
     if (!page) return;
     if (pictureThrottle.exceeded(req)) {
@@ -179,10 +178,14 @@ export function registerPublicPageRoutes({ app, db, search }: RouteContext): voi
     }
     const attachmentId = String(req.params.attachmentId ?? "");
     const picture = pageAttachmentIds(pageBlocks(page)).includes(attachmentId) ? getAttachment(db, attachmentId) : undefined;
-    const path = picture ? attachmentPath(db, picture) : undefined;
-    if (!picture || !path || pictureProblem(db, attachmentId, page.audience, page.life_area_id) || !existsSync(path)) {
+    if (!picture || pictureProblem(db, attachmentId, page.audience, page.life_area_id)) {
       return unavailable(res);
     }
+    const bytes = await readAttachment(db, picture);
+    if (!bytes || bytes.length !== picture.byte_size) return unavailable(res);
+    // A shared page can be revoked while a private bucket read is in flight.
+    const current = getPageBySlug(db, page.slug);
+    if (!current || current.updated_at !== page.updated_at || !pageIsLive(current)) return unavailable(res);
     secure(res);
     // Stored bytes are served as the type they were verified as, never sniffed into something a browser would run.
     res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
@@ -190,7 +193,7 @@ export function registerPublicPageRoutes({ app, db, search }: RouteContext): voi
     res.setHeader("Content-Disposition", "inline");
     // A page can be revoked or its picture deleted, so the browser asks again each time; the ETag makes that cheap.
     res.setHeader("Cache-Control", "private, no-cache");
-    return res.sendFile(path, { dotfiles: "allow" });
+    return res.send(bytes);
   });
 
   app.post("/p/:slug/name", (req, res) => {

@@ -1,6 +1,7 @@
-import Database from "better-sqlite3";
+import { createRequire } from "node:module";
+import catalog from "./catalog/walgreens-products.json" with { type: "json" };
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import type {
   CatalogProduct, ChannelMessageRow, Db, EntityType, IndexOperation, MemoryRow, ReminderRow,
@@ -680,9 +681,15 @@ function migrateMessaging(db: Db): void {
 
 export function openDatabase(filename = process.env.DATABASE_PATH || resolve("data/assistant.db")): Db {
   if (filename !== ":memory:") mkdirSync(dirname(filename), { recursive: true });
+  const Database = createRequire(import.meta.url)("better-sqlite3") as typeof import("better-sqlite3");
   const db = new Database(filename);
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
+  return initializeDatabase(db);
+}
+
+/** Both the local database and the single Cloudflare object use the same migrations. */
+export function initializeDatabase(db: Db): Db {
   db.exec("CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)");
   const hasTodos = Boolean(
     db.prepare("SELECT 1 found FROM sqlite_master WHERE type='table' AND name='todos'").get(),
@@ -1064,10 +1071,9 @@ export function openDatabase(filename = process.env.DATABASE_PATH || resolve("da
 }
 
 export const STORE_NAME = "Walgreens";
-const CATALOG_FILE = new URL("./catalog/walgreens-products.json", import.meta.url);
 
 export function readStoreCatalog(): CatalogProduct[] {
-  return JSON.parse(readFileSync(CATALOG_FILE, "utf8")) as CatalogProduct[];
+  return structuredClone(catalog) as CatalogProduct[];
 }
 
 /** Catalog IDs are derived from the SKU so a reload never duplicates a product. */

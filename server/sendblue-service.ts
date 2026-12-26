@@ -179,9 +179,11 @@ export async function validateSendblueConfig(config: SendblueSecretConfig): Prom
   const payload = await sendblueRequest(config, "/api/lines") as {
     lines?: Array<Record<string, unknown>>;
     data?: Array<Record<string, unknown>>;
+    numbers?: Array<string | Record<string, unknown>>;
   };
-  const lines = payload.lines || payload.data || [];
+  const lines = payload.lines || payload.data || payload.numbers || [];
   return lines.flatMap(line => {
+    if (typeof line === "string") return [{ phoneNumber: line, label: null }];
     const phoneNumber = line.number || line.phone_number || line.phoneNumber;
     if (typeof phoneNumber !== "string") return [];
     const label = line.label || line.name || line.friendly_name;

@@ -4523,6 +4523,16 @@ describe("Sendblue provider", () => {
   const accepted = (handle = "SB_handle") =>
     json({ message_handle: handle, status: "QUEUED", error_code: null });
 
+  it("reads Sendblue's numbers response for assigned lines", async () => {
+    const stub = stubSendblue({ "/api/lines": () => json({ numbers: [LINE] }) });
+    try {
+      const { validateSendblueConfig } = await import("../server/sendblue-service.ts");
+      assert.deepEqual(await validateSendblueConfig(CREDENTIALS), [{phoneNumber: LINE, label: null}]);
+    } finally {
+      stub.restore();
+    }
+  });
+
   /** Skips the connect handshake for cases about delivery rather than setup. */
   function connectedFixture(
     provider: "twilio" | "sendblue" = "sendblue",

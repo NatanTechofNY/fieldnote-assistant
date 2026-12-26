@@ -26,3 +26,8 @@ server/data/
 # macOS shell (desktop/): Rust build output and its own node_modules
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
+
+# Cloudflare development state, local bindings and private rehearsal files
+.wrangler/
+.dev.vars*
+.cf-build/

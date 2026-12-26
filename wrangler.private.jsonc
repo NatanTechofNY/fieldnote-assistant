@@ -1,0 +1,61 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fieldnote-assistant",
+  "main": "cloudflare/worker.ts",
+  "compatibility_date": "2026-12-24",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "minify": true,
+  "vars": {
+    "FIELDNOTE_STAGE": "staged",
+    "NODE_ENV": "production",
+    "PUBLIC_BASE_URL": "https://assistant.ynatan.com"
+  },
+  "assets": {
+    "directory": "./.cf-build/private-dist",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "single-page-application"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ASSISTANT",
+        "class_name": "Fieldnote"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "Fieldnote"
+      ]
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "PICTURES",
+      "bucket_name": "fieldnote-assistant-private"
+    }
+  ],
+  "build": {
+    "command": "node cloudflare/prepare.mjs",
+    "watch_dir": [
+      "cloudflare",
+      "server",
+      "agent-studio"
+    ]
+  },
+  "alias": {
+    "heic-convert": "./cloudflare/heic.ts"
+  },
+  "routes": [],
+  "triggers": {
+    "crons": []
+  }
+}

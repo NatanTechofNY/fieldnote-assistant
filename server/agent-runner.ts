@@ -1180,9 +1180,9 @@ async function viewUnviewedPictures(
     // The copy kept when the picture arrived is what gets read, so a link that
     // has since expired costs nothing; a picture never kept comes from its link.
     const stored = new Map<string, ReturnType<typeof attachmentForLink>>();
-    const looks = await describeMediaDetailed(picture.urls, fetcher, url => {
+    const looks = await describeMediaDetailed(picture.urls, fetcher, async url => {
       const row = attachmentForLink(db, picture.id, url);
-      const bytes = row && attachmentFileIntact(db, row) ? readAttachment(db, row) : undefined;
+      const bytes = row && attachmentFileIntact(db, row) ? await readAttachment(db, row) : undefined;
       if (row && bytes) stored.set(url, row);
       return row && bytes ? { type: row.content_type, bytes } : undefined;
     }, budget);

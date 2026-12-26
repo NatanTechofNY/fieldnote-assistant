@@ -27,7 +27,7 @@ SQLite owns reminders, delivery attempts, channel history, and integration curso
 2. **A real persistent volume.** Container filesystems reset on deploy. Mount a volume and point `DATABASE_PATH` at it.
 3. **No scale-to-zero.** The worker must stay resident to fire scheduled reminders and digests.
 
-Railway, Fly.io, Render with a paid disk, or any VPS running Docker all satisfy these. Serverless platforms do not; see [Platforms that do not work](#platforms-that-do-not-work).
+Railway, Fly.io, Render with a paid disk, or any VPS running Docker all satisfy these. The separate [Cloudflare Worker adapter](CLOUDFLARE.md) replaces the local filesystem and timer dependencies.
 
 ## Railway (recommended)
 
@@ -59,7 +59,7 @@ Put a TLS-terminating reverse proxy in front of it. Twilio requires HTTPS and va
 
 ## Cloudflare Tunnel
 
-Cloudflare Tunnel is the one Cloudflare product that fits this app, and it needs no code changes. It is not a host: the container keeps running on a machine you control, with its real disk and always-on worker, and Cloudflare supplies a stable public HTTPS hostname plus WAF and DDoS protection. The `cloudflared` daemon dials out to Cloudflare, so no inbound ports need to be open.
+Cloudflare Tunnel can expose the Node deployment without code changes. It is not a host: the container keeps running on a machine you control, with its real disk and always-on worker, and Cloudflare supplies a stable public HTTPS hostname plus WAF and DDoS protection. The `cloudflared` daemon dials out to Cloudflare, so no inbound ports need to be open.
 
 Use a **named** tunnel on a domain you own:
 
@@ -76,9 +76,9 @@ Do not use a quick tunnel (`cloudflared tunnel --url`) for anything lasting. It 
 
 `cloudflared` becomes a second process that must stay running. Install it as a system service rather than leaving it in a terminal, because a dead tunnel means Twilio webhooks fail while the app itself still looks healthy.
 
-## Platforms that do not work
+## Limitations of the Node deployment
 
-**Cloudflare Workers and Pages.** Workers run in a V8 isolate rather than a Node process, so the native `better-sqlite3` module cannot load at all — this is a deliberate sandboxing decision, not a missing feature. Their virtual filesystem is per-request and in-memory, and there is no way to keep a `setInterval` alive between invocations. Pages inherits every one of those constraints and additionally has no cron triggers. Running here would mean rewriting the storage layer onto Durable Object SQL or D1 and moving the scheduler to alarms or cron triggers, which is a rearchitecture rather than a deployment.
+**Cloudflare Workers and Pages.** The Node entry point requires native SQLite and a long-running process. Use the dedicated [Worker entry point](CLOUDFLARE.md) for Cloudflare hosting. A static Pages deployment by itself cannot run the assistant.
 
 **Cloudflare Containers.** These will run the image fine — it is a real Linux VM, so Node, Express, and `better-sqlite3` all work. The problem is storage: Cloudflare documents that "all disk is ephemeral. When a Container instance goes to sleep, the next time it is started, it will have a fresh disk as defined by its container image." Instances sleep after inactivity and are relocated between hosts on an irregular cadence with no uptime guarantee. Every todo, memory, reminder, and integration cursor would be destroyed on each restart, silently and without an error, because there is no persistent volume to bind `/data` to.
 

@@ -19,12 +19,13 @@ export function authEnabled(): boolean {
 
 // A per-process salt is enough: both sides of the comparison are derived in
 // this process, and the password itself is never stored.
-const salt = randomBytes(16);
+let salt: Buffer | undefined;
+const processSalt = () => salt ??= randomBytes(16);
 let derived: { password: string; key: Buffer } | null = null;
 
 function expectedKey(password: string): Buffer {
   if (!derived || derived.password !== password) {
-    derived = { password, key: scryptSync(password, salt, 32) };
+    derived = { password, key: scryptSync(password, processSalt(), 32) };
   }
   return derived.key;
 }
@@ -33,7 +34,7 @@ function expectedKey(password: string): Buffer {
 export function verifyPassword(candidate: string): boolean {
   const password = configuredPassword();
   if (!password) return false;
-  return timingSafeEqual(expectedKey(password), scryptSync(candidate, salt, 32));
+  return timingSafeEqual(expectedKey(password), scryptSync(candidate, processSalt(), 32));
 }
 
 export function verifyBasicAuth(header: string | undefined): boolean {

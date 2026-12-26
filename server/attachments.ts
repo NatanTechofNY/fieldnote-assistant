@@ -10,6 +10,7 @@
  * link in the moment the message is filed, on every path that files one.
  */
 
+import { pictureStores } from "./picture-storage.ts";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -66,6 +67,8 @@ function fileIntact(path: string, size: number): boolean {
 
 /** Whether a row's file is on disk at the size the row recorded: a truncated copy is as good as none. */
 export function attachmentFileIntact(db: Db, row: Pick<AttachmentRow, "file_name" | "byte_size">): boolean {
+  const remote = pictureStores.get(db);
+  if (remote) return remote.size(row.file_name) === row.byte_size;
   return fileIntact(attachmentPath(db, row), row.byte_size);
 }
 
@@ -123,17 +126,22 @@ export function stageAttachment(db: Db, input: {
   // A row whose file has gone, or been cut short, is repaired from these bytes.
   if (existing && attachmentFileIntact(db, existing)) return existing;
   const sha256 = createHash("sha256").update(input.bytes).digest("hex");
-  const dir = attachmentsDir(db);
+  const store = pictureStores.get(db);
   const shared = db.prepare("SELECT file_name,byte_size FROM attachments WHERE sha256=? AND id<>? LIMIT 1")
     .get(sha256, existing?.id ?? "") as { file_name: string; byte_size: number } | undefined;
   const attachmentId = existing?.id ?? id("attachment");
-  const fileName = shared && fileIntact(join(dir, basename(shared.file_name)), shared.byte_size)
+  const fileName = shared && attachmentFileIntact(db, shared)
     ? shared.file_name
     : `${attachmentId}.${EXTENSIONS[input.contentType] ?? "bin"}`;
-  mkdirSync(dir, { recursive: true });
-  const target = join(dir, basename(fileName));
-  const wrote = !fileIntact(target, input.bytes.length);
-  if (wrote) writeFileAtomically(target, input.bytes);
+  const wrote = !attachmentFileIntact(db, { file_name: fileName, byte_size: input.bytes.length });
+  if (wrote) {
+    if (store) store.write(fileName, input.bytes);
+    else {
+      const dir = attachmentsDir(db);
+      mkdirSync(dir, { recursive: true });
+      writeFileAtomically(join(dir, basename(fileName)), input.bytes);
+    }
+  }
   try {
     if (existing) {
       db.prepare("UPDATE attachments SET file_name=?,content_type=?,byte_size=?,sha256=? WHERE id=?")
@@ -248,7 +256,9 @@ export function attachmentForLink(db: Db, messageId: string, sourceUrl: string):
 }
 
 /** The bytes of a stored picture, or nothing when the file has gone missing. */
-export function readAttachment(db: Db, row: AttachmentRow): Buffer | undefined {
+export async function readAttachment(db: Db, row: AttachmentRow): Promise<Buffer | undefined> {
+  const store = pictureStores.get(db);
+  if (store) return store.read(row.file_name);
   try {
     return readFileSync(attachmentPath(db, row));
   } catch {
@@ -420,6 +430,8 @@ export function deleteAttachment(db: Db, attachmentId: string): boolean {
 
 function removeFileIfUnused(db: Db, fileName: string): void {
   if (db.prepare("SELECT 1 found FROM attachments WHERE file_name=? LIMIT 1").get(fileName)) return;
+  const store = pictureStores.get(db);
+  if (store) return store.remove(fileName);
   rmSync(join(attachmentsDir(db), basename(fileName)), { force: true });
 }
 
@@ -437,6 +449,8 @@ const ORPHAN_GRACE_MS = 24 * 60 * 60_000;
  * `reset` passes 0, because it has just emptied every row on purpose.
  */
 export function sweepOrphanedAttachmentFiles(db: Db, options: { graceMs?: number } = {}): number {
+  const store = pictureStores.get(db);
+  if (store) return store.sweep(options.graceMs ?? ORPHAN_GRACE_MS);
   const dir = attachmentsDir(db);
   if (!existsSync(dir)) return 0;
   const graceMs = options.graceMs ?? ORPHAN_GRACE_MS;
