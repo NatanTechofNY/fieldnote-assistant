@@ -1,4 +1,5 @@
 import "./agent-files.ts";
+import { activate } from "./activate.ts";
 import { providerCheck } from "./provider-check.ts";
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { handleAsNodeRequest } from "cloudflare:node";
@@ -20,6 +21,8 @@ interface Env extends ImportEnvironment {
   ASSETS: Fetcher;
   PICTURES: R2Bucket;
   APP_ADMIN_PASSWORD: string;
+  PUBLIC_BASE_URL: string;
+  FIELDNOTE_LEGACY_ORIGIN?: string;
 }
 
 const minute = 60_000;
@@ -69,6 +72,10 @@ export class Fieldnote extends DurableObject<Env> {
     // Opening the application also recovers interrupted indexing jobs. Keep
     // the imported snapshot byte-for-byte stable while Railway is authoritative.
     if (env.FIELDNOTE_STAGE === "staged") return;
+    if (!preview) {
+      if(!this.ctx.id.equals(env.ASSISTANT.idFromName(env.FIELDNOTE_IMPORT_ID!))) throw new Error("Inactive snapshot");
+      activate(this.db,env.PUBLIC_BASE_URL,env.FIELDNOTE_LEGACY_ORIGIN || "");
+    }
     const {app,search} = createApp({db:this.db,serveStatic:false,
       algolia: env.FIELDNOTE_STAGE !== "production" ? {client:null} : undefined, corsOrigin:process.env.PUBLIC_BASE_URL});
     this.search = search;
@@ -114,6 +121,20 @@ export class Fieldnote extends DurableObject<Env> {
   private async wake(at: number) {
     const current = await this.ctx.storage.getAlarm();
     if (current === null || at < current) await this.ctx.storage.setAlarm(at);
+  }
+
+  async statusReport():Promise<Record<string,boolean|number>> {
+    const tick = this.ctx.storage.sql.exec("SELECT value FROM cf_state WHERE key='last-tick'").next().value?.value;
+    const verified = this.ctx.storage.sql.exec("SELECT value FROM cf_state WHERE key='verified'").next().value?.value;
+    const activation = this.ctx.storage.sql.exec("SELECT value FROM cf_state WHERE key='activated'").next().value?.value;
+    const active = this.env.FIELDNOTE_STAGE === "production";
+    const alarm = await this.ctx.storage.getAlarm();
+    return {
+      ok: !!verified && (active ? !!activation && !!alarm : !activation && !alarm),
+      activated: !!activation, alarm: !!alarm, tick: !!tick,
+      tickAge: tick ? Math.round((Date.now()-Date.parse(String(tick)))/1000) : -1,
+      ...(verified ? JSON.parse(String(verified)) : {}),
+    };
   }
 
   async loadStagedCopy() {
@@ -165,10 +186,14 @@ export class Fieldnote extends DurableObject<Env> {
 export class PrivateImport extends WorkerEntrypoint<Env> {
   async fetch(request:Request) {
     const env=this.env;
-    if(request.method!=="POST" || env.FIELDNOTE_STAGE!=="staged" || !env.FIELDNOTE_IMPORT_ID) {
+    if(request.method!=="POST" || !env.FIELDNOTE_IMPORT_ID || env.FIELDNOTE_STAGE==="preview") {
       return new Response(null,{status:404});
     }
-    await env.ASSISTANT.getByName(env.FIELDNOTE_IMPORT_ID).loadStagedCopy();
+    const stub=env.ASSISTANT.getByName(env.FIELDNOTE_IMPORT_ID);
+    const path=new URL(request.url).pathname;
+    if (path==="/state") return Response.json(await stub.statusReport());
+    if (path!=="/import" || env.FIELDNOTE_STAGE!=="staged") return new Response(null,{status:404});
+    await stub.loadStagedCopy();
     return new Response(null,{status:204});
   }
 }

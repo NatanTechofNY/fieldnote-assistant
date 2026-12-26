@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
+import twilio from "twilio";
+import { activate } from "../cloudflare/activate.ts";
+import { saveTwilioConfig, getTwilioSecret, saveSendblueConfig, getSendblueSecret } from "../server/integrations.ts";
+import { validateTwilioSignature } from "../server/twilio-service.ts";
 import { bind, durableDatabase } from "../cloudflare/sqlite.ts";
 import { Pictures } from "../cloudflare/pictures.ts";
 import { initializeDatabase, seedDatabase } from "../server/db.ts";
@@ -109,4 +113,41 @@ test("delayed uploads and replacements cannot resurrect a revoked picture", asyn
   await pics.flush();
   assert.equal(objects.size,0);
   db.close();
+});
+
+test("callback migration requires verification and preserves the line, keys and signed legacy receipts", () => {
+  const db=initializeDatabase(new Database(":memory:"));
+  const previous="https://fieldnote-assistant-production.up.railway.app";
+  const origin="https://assistant.ynatan.com";
+  const original={...process.env};
+  try {
+    process.env.SETTINGS_ENCRYPTION_KEY="test-credential";
+    process.env.NODE_ENV="production";
+    const tw={accountSid:"AC"+"1".repeat(32),authToken:"test-only",fromPhone:"+12125550101",webhookBaseUrl:previous};
+    const blue={apiKeyId:"test",apiSecret:"test-only",webhookSecret:"keep-this",fromPhone:tw.fromPhone,webhookBaseUrl:previous};
+    db.exec("CREATE TABLE cf_state(key TEXT PRIMARY KEY,value TEXT NOT NULL)");
+    saveTwilioConfig(db,tw);
+    saveSendblueConfig(db,blue,{webhooksRegistered:true,autoTypingIndicator:true,autoMarkRead:false});
+    assert.throws(()=>activate(db,origin,previous),/verified/);
+    db.exec("INSERT INTO cf_state VALUES ('verified','{}')");
+    activate(db,origin,previous);
+    activate(db,origin,previous);
+    assert.deepEqual(getSendblueSecret(db),{...blue,webhookBaseUrl:origin});
+    assert.deepEqual(getTwilioSecret(db),{...tw,webhookBaseUrl:origin});
+    const path="/api/webhooks/twilio/status";
+    const params={MessageSid:"fixture",MessageStatus:"delivered"};
+    const signed=(host:string)=>twilio.getExpectedTwilioSignature(tw.authToken,host+path,params);
+    process.env.FIELDNOTE_LEGACY_ORIGIN=previous;
+    for(const h of [previous,origin])assert.ok(validateTwilioSignature(tw,signed(h),origin+path,params));
+    assert.ok(!validateTwilioSignature(tw,signed(previous),origin+path,{...params,MessageStatus:"failed"}));
+    assert.ok(!validateTwilioSignature(tw,signed("https://other.invalid"),origin+path,params));
+    delete process.env.FIELDNOTE_LEGACY_ORIGIN;
+    assert.ok(!validateTwilioSignature(tw,signed(previous),origin+path,params));
+  } finally {
+    for(const k of ["NODE_ENV","FIELDNOTE_LEGACY_ORIGIN","SETTINGS_ENCRYPTION_KEY"]) {
+      if(original[k]===undefined)delete process.env[k];
+      else process.env[k]=original[k];
+    }
+    db.close();
+  }
 });

@@ -1,5 +1,7 @@
 # Deploying Fieldnote as a single service
 
+For the deployment at `assistant.ynatan.com`, follow [Cloudflare live releases and Railway recovery](CLOUDFLARE.md#live-releases). Running the Node service as a second writer can duplicate reminders and provider messages.
+
 ## Why one container is enough
 
 Fieldnote is already a single Node process. `npm start` runs one Express server that:

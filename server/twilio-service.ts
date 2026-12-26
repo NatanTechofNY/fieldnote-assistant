@@ -74,5 +74,12 @@ export function validateTwilioSignature(
   if (process.env.TWILIO_SKIP_SIGNATURE_VALIDATION === "true" && process.env.NODE_ENV !== "production") {
     return true;
   }
-  return Boolean(signature && twilio.validateRequest(config.authToken, signature, url, params));
+  if (!signature) return false;
+  if (twilio.validateRequest(config.authToken, signature, url, params)) return true;
+  // During migration, delayed receipts still carry a signature for the
+  // original URL. Never take an alternate origin from request headers.
+  const legacy=process.env.FIELDNOTE_LEGACY_ORIGIN;
+  if (legacy!=="https://fieldnote-assistant-production.up.railway.app" ||
+      !url.startsWith("https://assistant.ynatan.com/api/webhooks/twilio/")) return false;
+  return twilio.validateRequest(config.authToken, signature, legacy + url.slice("https://assistant.ynatan.com".length), params);
 }
