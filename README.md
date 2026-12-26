@@ -91,7 +91,7 @@ See [`docs/SMS_AND_EVENTS.md`](docs/SMS_AND_EVENTS.md) for tunnels, provider con
 
 For Railway, the app deploys as one container plus one persistent volume for SQLite. A [`Dockerfile`](Dockerfile) and [`railway.json`](railway.json) are included.
 
-The [Node deployment](docs/DEPLOYMENT.md) requires one running replica with a persistent volume. The [Cloudflare Worker adapter](docs/CLOUDFLARE.md) uses a single SQLite-backed Durable Object, alarms and private R2 storage. The default Wrangler configuration targets an isolated, password-protected preview with sample data. The [production build](docs/CLOUDFLARE.md#live-releases) uses a separate configuration for deployments from `main`.
+The [Node deployment](docs/DEPLOYMENT.md) requires one running replica with a persistent volume. The [Cloudflare Worker adapter](docs/CLOUDFLARE.md) uses a single SQLite-backed Durable Object, alarms and private R2 storage. The [production build](docs/CLOUDFLARE.md#live-releases) deploys from `main` using `wrangler.jsonc`. Use `npm run deploy:preview` to deploy the isolated, password-protected preview with sample data using `wrangler.preview.jsonc`.
 
 ## macOS app
 

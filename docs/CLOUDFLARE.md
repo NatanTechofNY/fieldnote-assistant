@@ -11,9 +11,9 @@ This adapter keeps SQLite authoritative. It has a separate entry point from the 
 | Background work | Simulated, wakes briefly after activity | Disabled | One Durable Object alarm |
 | Provider access | Disabled, fixed fixtures only | Disabled during normal staging | Original integrations |
 
-The default `wrangler.jsonc` uses a separate preview script, Durable Object namespace, asset directory and R2 bucket. Never set the preview script's stage to production.
+Cloudflare Workers Builds reads the production configuration from `wrangler.jsonc`. A bare `wrangler deploy` targets production. Use `npm run deploy:preview` for a rehearsal. The `wrangler.preview.jsonc` configuration uses a separate preview script, Durable Object namespace, asset directory and R2 bucket. Never set the preview script's stage to production.
 
-**The private and live configurations target the same Worker.** Use `wrangler.private.jsonc` only for the initial, unrouted import. Deploying it over a live service would stop the scheduler and remove the custom domain. Only `wrangler.live.jsonc` binds `assistant.ynatan.com`. Production requires the verified Durable Object named by the existing `FIELDNOTE_IMPORT_ID` secret. Changing that secret selects a different database.
+**The private and live configurations target the same Worker.** Use `wrangler.private.jsonc` only for the initial, unrouted import. Deploying it over a live service would stop the scheduler and remove the custom domain. Only `wrangler.jsonc` binds `assistant.ynatan.com`. Production requires the verified Durable Object named by the existing `FIELDNOTE_IMPORT_ID` secret. Changing that secret selects a different database.
 
 ## Preview and testing
 
@@ -21,7 +21,7 @@ Use Node 22 and `npm ci`. The preview build must come from a clean worktree with
 
 1. Run `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:cloudflare` and `npm run build:cloudflare`.
 2. For local testing run `npm run dev:cloudflare -- --port 8792`. Set `FIELDNOTE_PREVIEW_PASSWORD_FILE` to the preview password file and run `node cloudflare/smoke.mjs` in another terminal.
-3. Ensure the preview R2 bucket exists. Run `npx wrangler deploy --secrets-file "$PREVIEW_SECRETS"` using the preview configuration. Run `node cloudflare/smoke.mjs --remote` to exercise the fixed workers.dev host.
+3. Ensure the preview R2 bucket exists. Run `npx wrangler deploy --config wrangler.preview.jsonc --secrets-file "$PREVIEW_SECRETS"` using the preview configuration. Run `node cloudflare/smoke.mjs --remote` to exercise the fixed workers.dev host.
 4. Review the dashboard and secondary pages on desktop and mobile. The smoke test makes and removes sample items, leaves test chat history and revoked page records, and posts no messages to providers.
 
 All asset requests go through the application gate. Form sessions are stored in SQL. The preview disables provider connections and outbound fetch. Its internal checks require normal authentication. The provider check temporarily uses fictional settings and rolls back its transaction. The picture check writes, reads and removes a fixed sample in private storage.
@@ -63,7 +63,7 @@ The Worker uses a SQL staging queue for new pictures. It writes to private, vers
 
 ## Live releases
 
-Use Cloudflare Workers Builds with the repository root, production branch `main`, build command `npm run build:live` and deploy command `npm run deploy:live`. Disable preview branch builds. The build runs lint, both app and Worker type checks, all test suites, the client build and a dry run against `wrangler.live.jsonc`. Grant the deployment token only the required account and zone permissions. Keep application credentials out of build variables.
+Use Cloudflare Workers Builds with the repository root, production branch `main`, build command `npm run build:live` and deploy command `npm run deploy:live`. Disable preview branch builds. The build runs lint, both app and Worker type checks, all test suites, the client build and a dry run against `wrangler.jsonc`. Grant the deployment token only the required account and zone permissions. Keep application credentials out of build variables.
 
 The Worker reads four client values at runtime from `VITE_ALGOLIA_APPLICATION_ID`, `VITE_ALGOLIA_SEARCH_API_KEY`, `VITE_ALGOLIA_AGENT_ID` and `VITE_ALGOLIA_TODO_INDEX`. It supplies them as escaped JSON in the authenticated HTML. Use a search-only key in the client. Keep backend secrets in the Worker and preserve `FIELDNOTE_IMPORT_ID` and `SETTINGS_ENCRYPTION_KEY`. A routine release does not require a new capture or import.
 
