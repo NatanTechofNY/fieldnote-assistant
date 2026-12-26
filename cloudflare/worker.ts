@@ -1,4 +1,5 @@
 import "./agent-files.ts";
+import { applicationShell, type ClientBindings } from "./client-config.ts";
 import { activate } from "./activate.ts";
 import { providerCheck } from "./provider-check.ts";
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
@@ -15,14 +16,13 @@ import { durableDatabase } from "./sqlite.ts";
 import { Pictures } from "./pictures.ts";
 import { importBackup, type ImportEnvironment } from "./import.ts";
 
-interface Env extends ImportEnvironment {
+interface Env extends ImportEnvironment, ClientBindings {
   FIELDNOTE_STAGE: "preview" | "staged" | "production";
   ASSISTANT: DurableObjectNamespace<Fieldnote>;
   ASSETS: Fetcher;
   PICTURES: R2Bucket;
   APP_ADMIN_PASSWORD: string;
   PUBLIC_BASE_URL: string;
-  FIELDNOTE_LEGACY_ORIGIN?: string;
 }
 
 const minute = 60_000;
@@ -74,7 +74,7 @@ export class Fieldnote extends DurableObject<Env> {
     if (env.FIELDNOTE_STAGE === "staged") return;
     if (!preview) {
       if(!this.ctx.id.equals(env.ASSISTANT.idFromName(env.FIELDNOTE_IMPORT_ID!))) throw new Error("Inactive snapshot");
-      activate(this.db,env.PUBLIC_BASE_URL,env.FIELDNOTE_LEGACY_ORIGIN || "");
+      activate(this.db, env.PUBLIC_BASE_URL);
     }
     const {app,search} = createApp({db:this.db,serveStatic:false,
       algolia: env.FIELDNOTE_STAGE !== "production" ? {client:null} : undefined, corsOrigin:process.env.PUBLIC_BASE_URL});
@@ -215,6 +215,15 @@ export default {
     if (result.status === 204 && result.headers.get("x-fieldnote-asset") === "1") {
       const asset = url.pathname.startsWith("/assets/") ? url : new URL("/index.html", url);
       result = await env.ASSETS.fetch(new Request(asset, {method: request.method}));
+      if (env.FIELDNOTE_STAGE === "production" && request.method === "GET" &&
+          result.ok && result.headers.get("content-type")?.startsWith("text/html")) {
+        const body = applicationShell(await result.text(), env);
+        const shellHeaders = new Headers(result.headers);
+        for (const name of ["content-length", "content-encoding", "etag", "last-modified"]) {
+          shellHeaders.delete(name);
+        }
+        result = new Response(body, {status: result.status, headers: shellHeaders});
+      }
     }
     const response = new Response(result.body, result);
     response.headers.set("X-Robots-Tag","noindex, nofollow");

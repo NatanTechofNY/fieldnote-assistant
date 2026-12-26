@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import App from "../src/App";
+import { agentConfig } from "../src/lib/agent-config";
 import { api } from "../src/api";
 import clientTools from "../agent-studio/tools/client-tools.json";
 import { toolActivityMeta } from "../src/features/chat/tool-activity";
@@ -38,6 +39,21 @@ beforeEach(() => {
   deletedAttachments.length = 0;
   attachmentDeleteFails = false;
   revokedPages.length = 0;
+});
+
+it("uses the authenticated Worker settings in preference to the build environment", () => {
+  const script = document.createElement("script");
+  script.id = "fieldnote-client";
+  script.type = "application/json";
+  const settings = { appId: "app", apiKey: "search-only", agentId: "agent", indexName: "tasks" };
+  script.textContent = JSON.stringify(settings);
+  document.head.append(script);
+  try {
+    expect(agentConfig()).toEqual(settings);
+  } finally {
+    script.remove();
+  }
+  expect(agentConfig().appId).toBe("test-application-id");
 });
 
 const revokedPages: string[] = [];

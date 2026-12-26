@@ -12,8 +12,7 @@
   "vars": {
     "FIELDNOTE_STAGE": "production",
     "NODE_ENV": "production",
-    "PUBLIC_BASE_URL": "https://assistant.ynatan.com",
-    "FIELDNOTE_LEGACY_ORIGIN": "https://fieldnote-assistant-production.up.railway.app"
+    "PUBLIC_BASE_URL": "https://assistant.ynatan.com"
   },
   "assets": {
     "directory": "./.cf-build/private-dist",

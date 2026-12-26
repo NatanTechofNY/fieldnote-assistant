@@ -5,6 +5,7 @@ import {
 } from "react-instantsearch";
 import { BellRing, Bot, Brain, Clock3, ListTodo, MessagesSquare, Search, Sparkles, X } from "lucide-react";
 import { liteClient as createSearchClient } from "algoliasearch/lite";
+import { agentConfig } from "../../lib/agent-config";
 import { api } from "../../api";
 import type {
   AgentTurnMemory, MemoryKind, Todo, TodoStatus,
@@ -341,10 +342,7 @@ export function AgentStudioChat() {
   const chat = useRef<ChatHandle>(null);
   const settleToolCallRef = useRef<SettleToolCall | null>(null);
   const toolsInFlightRef = useRef(0);
-  const appId = import.meta.env.VITE_ALGOLIA_APPLICATION_ID as string;
-  const apiKey = import.meta.env.VITE_ALGOLIA_SEARCH_API_KEY as string;
-  const agentId = import.meta.env.VITE_ALGOLIA_AGENT_ID as string;
-  const indexName = import.meta.env.VITE_ALGOLIA_TODO_INDEX || "devcon_assistant_todos";
+  const { appId, apiKey, agentId, indexName } = agentConfig();
   const searchClient = useMemo(() => createSearchClient(appId, apiKey), [appId, apiKey]);
   // Resolved once and held for the mount, because `id` is compared by value like
   // the props below and a new one would rebuild the widget mid-conversation.

@@ -1,3 +1,4 @@
+import { agentConfig } from "../../lib/agent-config";
 import { AgentStudioChat } from "../../features/chat/AgentStudioChat";
 import { LocalChat } from "../../features/chat/LocalChat";
 import { PanelConversations } from "../../features/chat/PanelConversations";
@@ -11,11 +12,8 @@ import { useAgentPanel } from "../../lib/agent-panel";
 export function AgentPanel() {
   const { isOpen, hasOpened, view, isExpanded } = useAgentPanel();
   if (!hasOpened) return null;
-  const agentStudioConfigured = Boolean(
-    import.meta.env.VITE_ALGOLIA_APPLICATION_ID &&
-    import.meta.env.VITE_ALGOLIA_SEARCH_API_KEY &&
-    import.meta.env.VITE_ALGOLIA_AGENT_ID,
-  );
+  const { appId, apiKey, agentId } = agentConfig();
+  const agentStudioConfigured = Boolean(appId && apiKey && agentId);
   // The archive covers the live chat rather than replacing it, so a conversation
   // in progress is still there when you come back from reading an old one.
   const conversations = isOpen && view === "threads" ? <PanelConversations /> : null;

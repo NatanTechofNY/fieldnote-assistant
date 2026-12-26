@@ -63,19 +63,26 @@ The Worker uses a SQL staging queue for new pictures. It writes to private, vers
 
 ## Live releases
 
-Run the preview test suite and build in a clean checkout on Node 22. Set `CLIENT_CONFIG` to a private JSON file outside the repository with the original four client settings listed in `cloudflare/private-build.mjs`. Use a search-only key in the client. Keep backend secrets in the Worker and preserve `FIELDNOTE_IMPORT_ID` and `SETTINGS_ENCRYPTION_KEY`. A routine release does not require a new capture or import.
+Use Cloudflare Workers Builds with the repository root, production branch `main`, build command `npm run build:live` and deploy command `npm run deploy:live`. Disable preview branch builds. The build runs lint, both app and Worker type checks, all test suites, the client build and a dry run against `wrangler.live.jsonc`. Grant the deployment token only the required account and zone permissions. Keep application credentials out of build variables.
+
+The Worker reads four client values at runtime from `VITE_ALGOLIA_APPLICATION_ID`, `VITE_ALGOLIA_SEARCH_API_KEY`, `VITE_ALGOLIA_AGENT_ID` and `VITE_ALGOLIA_TODO_INDEX`. It supplies them as escaped JSON in the authenticated HTML. Use a search-only key in the client. Keep backend secrets in the Worker and preserve `FIELDNOTE_IMPORT_ID` and `SETTINGS_ENCRYPTION_KEY`. A routine release does not require a new capture or import.
+
+For a manual release, start from a clean checkout on Node 22 with no local environment overrides.
 
 ```sh
-node cloudflare/private-build.mjs "$CLIENT_CONFIG"
-npx wrangler deploy --config wrangler.live.jsonc
+npm ci
+npm run build:live
+npm run deploy:live
 ```
 
 Check sign-in, search, private files and provider callbacks. The same-account `PrivateImport` binding accepts `POST /state` to check activation, the next alarm, the age of the last tick in seconds and the counts recorded at import. These counts describe the snapshot. They stay fixed as live data changes. Production rejects `POST /import`. Neither operation is available on the public URL.
 
-## Railway standby and recovery
+## Retiring Railway and recovering data
 
-Railway runs `node /data/fieldnote-standby-v1.cjs` from the persistent volume, using a copy of [standby.cjs](../cloudflare/transfer/standby.cjs). Keep the original volume, encryption key, app settings and compatible Node image. The process reads the original integration settings at startup and leaves the application database and scheduler idle.
+Before deleting the old service, disconnect its Git source, verify production and the new webhook registrations, confirm the relay queue is empty and verify an encrypted copy of the SQLite backup, attachments and settings. Old links stop working when the service is removed. Use the Cloudflare origin for all clients and signed callbacks.
+
+During the transition Railway runs `node /data/fieldnote-standby-v1.cjs` from the persistent volume, using a copy of [standby.cjs](../cloudflare/transfer/standby.cjs). Keep the original volume, encryption key, app settings and compatible Node image. The process reads the original integration settings at startup and leaves the application database and scheduler idle.
 
 - With no marker it serves maintenance responses and queues authenticated callbacks in `/data/fieldnote-relay-v1.sqlite`. Protect this volume as sensitive data.
-- When `/data/fieldnote-forward-v1` contains `https://assistant.ynatan.com`, it proxies old links and drains callbacks in order. The unauthenticated Railway health check reports `standby` and `forwarding`. Check the row count in `relay` independently. Delayed Twilio requests are checked against the exact legacy origin and callback path.
+- When `/data/fieldnote-forward-v1` contains `https://assistant.ynatan.com`, it proxies old links and drains callbacks in order. The unauthenticated Railway health check reports `standby` and `forwarding`. Check the row count in `relay` independently. The current release accepts only Twilio signatures for the configured callback URL. Drain delayed legacy callbacks on the migration release before retiring it.
 - The original database is a point-in-time backup. A return to Railway is manual. Pause new writes, buffer callbacks and stop the Cloudflare alarm before restoring service. Reconcile all new or changed records, deletions, files, scheduled work, queued events and delivery receipts. Verify credentials, callback bases, file hashes and pending sends. Only then restore the original Node startup command, switch provider endpoints and client routing, and drain the remaining buffer with deduplication. Keep one writer and one scheduler active.

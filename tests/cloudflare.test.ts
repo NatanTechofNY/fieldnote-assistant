@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 import twilio from "twilio";
+import { applicationShell } from "../cloudflare/client-config.ts";
 import { activate } from "../cloudflare/activate.ts";
 import { saveTwilioConfig, getTwilioSecret, saveSendblueConfig, getSendblueSecret } from "../server/integrations.ts";
 import { validateTwilioSignature } from "../server/twilio-service.ts";
@@ -115,7 +116,25 @@ test("delayed uploads and replacements cannot resurrect a revoked picture", asyn
   db.close();
 });
 
-test("callback migration requires verification and preserves the line, keys and signed legacy receipts", () => {
+test("the app shell includes only the four public settings and escapes closing tags", () => {
+  const env = {
+    VITE_ALGOLIA_APPLICATION_ID: "test-app",
+    VITE_ALGOLIA_SEARCH_API_KEY: "search-only",
+    VITE_ALGOLIA_AGENT_ID: "agent",
+    VITE_ALGOLIA_TODO_INDEX: "tasks</script>$&",
+    ALGOLIA_ADMIN_API_KEY: "must-stay-private",
+    VITE_UNRELATED: "private-too",
+  };
+  const html = applicationShell("<head></head>", env);
+  const data = html.match(/id="fieldnote-client">([^<]+)<\/script>/)?.[1];
+  assert.ok(data);
+  assert.deepEqual(JSON.parse(data), {
+    appId: "test-app", apiKey: "search-only", agentId: "agent", indexName: env.VITE_ALGOLIA_TODO_INDEX,
+  });
+  assert.throws(() => applicationShell("<head></head>", {}), /Incomplete/);
+});
+
+test("callback migration preserves the line and keys and accepts only current signatures", () => {
   const db=initializeDatabase(new Database(":memory:"));
   const previous="https://fieldnote-assistant-production.up.railway.app";
   const origin="https://assistant.ynatan.com";
@@ -128,23 +147,21 @@ test("callback migration requires verification and preserves the line, keys and 
     db.exec("CREATE TABLE cf_state(key TEXT PRIMARY KEY,value TEXT NOT NULL)");
     saveTwilioConfig(db,tw);
     saveSendblueConfig(db,blue,{webhooksRegistered:true,autoTypingIndicator:true,autoMarkRead:false});
-    assert.throws(()=>activate(db,origin,previous),/verified/);
+    assert.throws(()=>activate(db,origin),/verified/);
     db.exec("INSERT INTO cf_state VALUES ('verified','{}')");
-    activate(db,origin,previous);
-    activate(db,origin,previous);
+    activate(db,origin);
+    activate(db,origin);
     assert.deepEqual(getSendblueSecret(db),{...blue,webhookBaseUrl:origin});
     assert.deepEqual(getTwilioSecret(db),{...tw,webhookBaseUrl:origin});
     const path="/api/webhooks/twilio/status";
     const params={MessageSid:"fixture",MessageStatus:"delivered"};
     const signed=(host:string)=>twilio.getExpectedTwilioSignature(tw.authToken,host+path,params);
-    process.env.FIELDNOTE_LEGACY_ORIGIN=previous;
-    for(const h of [previous,origin])assert.ok(validateTwilioSignature(tw,signed(h),origin+path,params));
-    assert.ok(!validateTwilioSignature(tw,signed(previous),origin+path,{...params,MessageStatus:"failed"}));
+    assert.ok(validateTwilioSignature(tw,signed(origin),origin+path,params));
+    assert.ok(!validateTwilioSignature(tw,signed(origin),origin+path,{...params,MessageStatus:"failed"}));
     assert.ok(!validateTwilioSignature(tw,signed("https://other.invalid"),origin+path,params));
-    delete process.env.FIELDNOTE_LEGACY_ORIGIN;
     assert.ok(!validateTwilioSignature(tw,signed(previous),origin+path,params));
   } finally {
-    for(const k of ["NODE_ENV","FIELDNOTE_LEGACY_ORIGIN","SETTINGS_ENCRYPTION_KEY"]) {
+    for(const k of ["NODE_ENV","SETTINGS_ENCRYPTION_KEY"]) {
       if(original[k]===undefined)delete process.env[k];
       else process.env[k]=original[k];
     }

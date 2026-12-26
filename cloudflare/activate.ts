@@ -3,8 +3,9 @@ import { USER_ID, type Db } from "../server/types.ts";
 
 // Patch only the two callback origins in the verified copy. Leave existing
 // credentials, connection state, line selection and webhook secrets intact.
-export function activate(db: Db, origin:string, previous:string) {
-  if (origin!=="https://assistant.ynatan.com" || previous!=="https://fieldnote-assistant-production.up.railway.app")
+export function activate(db: Db, origin: string) {
+  const previous = "https://fieldnote-assistant-production.up.railway.app";
+  if (origin !== "https://assistant.ynatan.com")
     throw new Error("Unexpected service origin");
   db.transaction(()=>{
     if (db.prepare("SELECT 1 FROM cf_state WHERE key='activated'").get()) return;
