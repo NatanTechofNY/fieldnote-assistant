@@ -16,11 +16,11 @@
     "node": ">=22"
   },
   "scripts": {
-    "build:live": "npm run lint && npm run typecheck && tsc -p cloudflare/tsconfig.json && npm test && npm run test:cloudflare && vite build --outDir .cf-build/private-dist && wrangler deploy --config wrangler.live.jsonc --dry-run",
-    "deploy:live": "wrangler deploy --config wrangler.live.jsonc",
-    "build:cloudflare": "npm run build && tsc -p cloudflare/tsconfig.json && wrangler deploy --dry-run",
-    "dev:cloudflare": "wrangler dev --local",
-    "deploy:preview": "npm run build:cloudflare && wrangler deploy",
+    "build:live": "npm run lint && npm run typecheck && tsc -p cloudflare/tsconfig.json && npm test && npm run test:cloudflare && vite build --outDir .cf-build/private-dist && wrangler deploy --config wrangler.jsonc --dry-run",
+    "deploy:live": "wrangler deploy --config wrangler.jsonc",
+    "build:cloudflare": "npm run build && tsc -p cloudflare/tsconfig.json && wrangler deploy --config wrangler.preview.jsonc --dry-run",
+    "dev:cloudflare": "wrangler dev --config wrangler.preview.jsonc --local",
+    "deploy:preview": "npm run build:cloudflare && wrangler deploy --config wrangler.preview.jsonc",
     "test:cloudflare": "node --experimental-strip-types --test tests/cloudflare.test.ts",
     "dev": "concurrently -n api,web -c yellow,cyan \"npm:dev:server\" \"npm:dev:web\"",
     "dev:web": "vite",

@@ -39,6 +39,13 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # Production builds run only on main. Validate the adapter on pull
+      # requests without giving these jobs a deployment token or live data.
+      - name: Typecheck and test the Cloudflare adapter
+        run: |
+          npx --no-install tsc -p cloudflare/tsconfig.json
+          npm run test:cloudflare
+
       # Coverage runs the same suites as `npm test` and additionally fails when
       # either side drops below its recorded floor.
       - name: Test with coverage

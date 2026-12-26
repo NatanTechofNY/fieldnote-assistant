@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fieldnote-preview",
+  "main": "cloudflare/worker.ts",
+  "compatibility_date": "2026-12-24",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "minify": true,
+  "vars": { "FIELDNOTE_STAGE": "preview", "NODE_ENV": "production", "PUBLIC_BASE_URL":"https://fieldnote-preview.natanyagudayev.workers.dev" },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "single-page-application"
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "ASSISTANT", "class_name": "Fieldnote" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Fieldnote"] }],
+  "r2_buckets": [{ "binding": "PICTURES", "bucket_name": "fieldnote-preview-pictures" }],
+  "build": { "command": "node cloudflare/prepare.mjs", "watch_dir":["cloudflare","server","agent-studio"] },
+  "alias": {
+    "heic-convert": "./cloudflare/heic.ts"
+  }
+}
